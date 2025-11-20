@@ -1,74 +1,129 @@
-import { FlatList, Image, Text, TouchableOpacity, View } from 'react-native'
+import {
+  Alert,
+  FlatList,
+  Image,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { styles } from './styles'
 import { Button } from '@/src/components/Button'
 import { Input } from '@/src/components/Input'
 import { Filter } from '@/src/components/Filter'
 import { FilterStatus } from '@/src/types/filter-status'
 import { Item } from '@/src/components/Item'
-import { useState } from 'react'
-
-const ITEMS = [
-  { id: '1', status: FilterStatus.DONE, description: '1 pack of coffee' },
-  { id: '2', status: FilterStatus.PENDING, description: '1 pack of rice' },
-  { id: '3', status: FilterStatus.DONE, description: '5 lemons' },
-  { id: '4', status: FilterStatus.PENDING, description: '5 apples' },
-  { id: '5', status: FilterStatus.DONE, description: '3 beets' },
-  { id: '6', status: FilterStatus.PENDING, description: '2 carrots' },
-  { id: '7', status: FilterStatus.DONE, description: '1 lettuce' },
-  { id: '8', status: FilterStatus.PENDING, description: '1 pack of beans' },
-  { id: '9', status: FilterStatus.DONE, description: '12 eggs' },
-  { id: '10', status: FilterStatus.PENDING, description: '1 bottle of oil' },
-  { id: '11', status: FilterStatus.DONE, description: '1 pack of sugar' },
-  { id: '12', status: FilterStatus.PENDING, description: '1 pack of salt' },
-  {
-    id: '13',
-    status: FilterStatus.DONE,
-    description: '1 pack of powdered milk',
-  },
-  { id: '14', status: FilterStatus.PENDING, description: '2 tomatoes' },
-  { id: '15', status: FilterStatus.DONE, description: '1 onion' },
-  { id: '16', status: FilterStatus.PENDING, description: '1 mango' },
-  { id: '17', status: FilterStatus.DONE, description: '2 oranges' },
-  { id: '18', status: FilterStatus.PENDING, description: '1 spaghetti pack' },
-  { id: '19', status: FilterStatus.DONE, description: '1 tomato sauce' },
-  { id: '20', status: FilterStatus.PENDING, description: '1 butter' },
-  { id: '21', status: FilterStatus.DONE, description: '1 Minas cheese' },
-  { id: '22', status: FilterStatus.PENDING, description: '1 tray of chicken' },
-  { id: '23', status: FilterStatus.DONE, description: '2 sodas' },
-  { id: '24', status: FilterStatus.PENDING, description: '1 pack of cookies' },
-  { id: '25', status: FilterStatus.DONE, description: '1 cereal box' },
-  {
-    id: '26',
-    status: FilterStatus.PENDING,
-    description: '1 pack of sliced bread',
-  },
-  { id: '27', status: FilterStatus.DONE, description: '1 bottle of juice' },
-  { id: '28', status: FilterStatus.PENDING, description: '1 yogurt cup' },
-  { id: '29', status: FilterStatus.DONE, description: '1 pack of flour' },
-  { id: '30', status: FilterStatus.PENDING, description: '1 milk carton' },
-]
+import { useEffect, useState } from 'react'
+import { ItemStorage, itemsStorage } from '@/src/storage/itemsStorage'
 
 export function Home() {
-  const [items, setItems] = useState(ITEMS)
-  function handlePress() {
-    console.log('seila')
+  const [items, setItems] = useState<ItemStorage[]>([])
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>(
+    FilterStatus.PENDING,
+  )
+  const [nameItem, setNameItem] = useState('')
+
+  function handleChangeFilterStatus(status: FilterStatus) {
+    setFilterStatus(status)
   }
+
+  async function handleAddItem() {
+    if (nameItem.trim().length === 0) {
+      return Alert.alert('Add item', 'Please enter the item name.')
+    }
+
+    const newItem: ItemStorage = {
+      id: Math.random().toString(36).substring(2, 9),
+      description: nameItem,
+      status: FilterStatus.PENDING,
+    }
+
+    await itemsStorage.add(newItem)
+    await getItemsByStatus()
+    setFilterStatus(FilterStatus.PENDING)
+    setNameItem('')
+  }
+
+  async function handleExcludeItem(id: string) {
+    try {
+      await itemsStorage.exclude(id)
+      await getItemsByStatus()
+    } catch (error) {
+      return Alert.alert('Exclude item', 'Could not exclude the item.')
+    }
+  }
+
+  async function handleChangeStatusItem(id: string) {
+    try {
+      await itemsStorage.updateStatus(id)
+      await getItemsByStatus()
+    } catch (error) {
+      return Alert.alert('Update Status', 'Could not update the item status.')
+    }
+  }
+
+  function handleClearItems() {
+    Alert.alert('Info', 'Are you sure you want to delete all items?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Yes',
+        onPress: () => onClear(),
+      },
+    ])
+  }
+
+  async function onClear() {
+    try {
+      await itemsStorage.clear()
+      setItems([])
+    } catch (error) {
+      Alert.alert('Clear Items', 'Could not clear items.')
+    }
+  }
+
+  async function getItemsByStatus() {
+    try {
+      const response = await itemsStorage.getByStatus(filterStatus)
+
+      setItems(response)
+    } catch (error) {
+      Alert.alert('Get Items', 'Could not load items.')
+    }
+  }
+
+  useEffect(() => {
+    getItemsByStatus()
+  }, [filterStatus])
 
   return (
     <View style={styles.container}>
       <Image source={require('@/assets/logo.png')} style={styles.logo} />
 
       <View style={styles.form}>
-        <Input placeholder="Nome do produto..." />
-        <Button label="Adicionar" onPress={handlePress} />
+        <Input
+          placeholder="Name item shopping..."
+          value={nameItem}
+          onChangeText={(e) => setNameItem(e)}
+        />
+        <Button label="Add item" onPress={handleAddItem} />
       </View>
 
       <View style={styles.content}>
         <View style={styles.filterHeader}>
-          <Filter isActive={true} status={FilterStatus.DONE} />
-          <Filter isActive={false} status={FilterStatus.PENDING} />
+          <Filter
+            isActive={filterStatus === FilterStatus.PENDING}
+            status={FilterStatus.PENDING}
+            onPress={() => handleChangeFilterStatus(FilterStatus.PENDING)}
+          />
+          <Filter
+            isActive={filterStatus === FilterStatus.DONE}
+            status={FilterStatus.DONE}
+            onPress={() => handleChangeFilterStatus(FilterStatus.DONE)}
+          />
 
-          <TouchableOpacity style={styles.clearButton}>
+          <TouchableOpacity
+            style={styles.clearButton}
+            onPress={handleClearItems}
+          >
             <Text style={styles.clearText}>Clear</Text>
           </TouchableOpacity>
         </View>
@@ -79,11 +134,11 @@ export function Home() {
           renderItem={({ item }) => (
             <Item
               data={{
-                status: FilterStatus.DONE,
+                status: item.status,
                 description: item.description,
               }}
-              onExclude={() => console.log('exclude item: ' + item.id)}
-              onStatus={() => console.log('change status')}
+              onExclude={() => handleExcludeItem(item.id)}
+              onStatus={() => handleChangeStatusItem(item.id)}
             />
           )}
           showsVerticalScrollIndicator={false}
